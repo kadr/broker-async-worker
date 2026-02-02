@@ -1,0 +1,14 @@
+alembic==1.18.1
+asyncpg==0.31.0
+click==8.1.7
+click-didyoumean==0.3.1
+click-plugins==1.1.1
+click-repl==0.3.0
+fastapi==0.128.0
+fastapi-cli==0.0.20
+pydantic==2.12.5
+pydantic-settings==2.12.0
+python-magic==0.4.27
+SQLAlchemy==2.0.46
+uvicorn==0.40.0
+confluent_kafka==2.13.0

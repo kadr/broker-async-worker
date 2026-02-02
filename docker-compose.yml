@@ -1,0 +1,115 @@
+x-variables: &variables
+  DB_URL: ${DB_URL}
+  CONSUMER_DB_URL: ${CONSUMER_DB_URL}
+  BROKER_URL: ${BROKER_URL}
+  TOPIC: ${TOPIC}
+services:
+  postgres:
+    container_name: pg
+    image: postgres:15.3
+    command: postgres -c 'max_connections=500'
+    restart: always
+    environment:
+      POSTGRES_DB: tasks_db
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: weiorfhsdjkfhkjsdhklsd
+      PG_USER: test
+      PG_PORT: 5432
+      PG_DB: tasks_db
+    ports:
+      - 5432:5432
+    volumes:
+      - ./data/pgdata:/var/lib/postgresql/data
+    networks:
+      - general
+
+  producer:
+    container_name: producer
+    restart: always
+    build:
+      context: .
+      dockerfile: config/Dockerfile
+    command: producer
+    environment:
+      <<: *variables
+      TZ: Europe/Moscow
+    depends_on:
+      - postgres
+      - kafka-broker
+
+    volumes:
+      # hot reload for development
+      - .:/app:cached
+      # это ничего не монтирует, но создает внутри контейнера папку,
+      - /app/venv
+    ports:
+      - 8001:8000
+    networks:
+      - general
+
+  consumer:
+    restart: always
+    container_name: consumer
+    build:
+      context: .
+      dockerfile: config/Dockerfile.consumer
+    ports: []
+    environment:
+      <<: *variables
+      TZ: Europe/Moscow
+    command: python /consumer-app/consumer.py
+    depends_on:
+      - postgres
+      - kafka-broker
+    networks:
+      - general
+  kafka-broker:
+    image: confluentinc/cp-kafka:latest
+    hostname: kafka # Explicit hostname
+    container_name: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller" # Both roles!
+
+      # Controller voter includes itself
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+
+      # Separate listener for controller
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT"
+      KAFKA_LISTENERS: "CONTROLLER://0.0.0.0:9093,INTERNAL://0.0.0.0:9092,EXTERNAL://0.0.0.0:29092"
+      KAFKA_ADVERTISED_LISTENERS: "INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:29092"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "INTERNAL"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+      # Also set for other internal topics
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_MESSAGE_MAX_BYTES: 1048588
+      KAFKA_REPLICA_FETCH_MAX_BYTES: 1048576
+      KAFKA_NUM_IO_THREADS: 8
+      KAFKA_NUM_NETWORK_THREADS: 3
+      KAFKA_QUEUED_MAX_REQUESTS: 500
+      KAFKA_MIN_INSYNC_REPLICAS: 1
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+      - "29092:29092"
+    networks:
+      - general
+  kafka-ui:
+    container_name: kafka-ui
+    image: provectuslabs/kafka-ui
+    ports:
+      - "8080:8080"
+    depends_on:
+      - kafka-broker
+    environment:
+      - KAFKA_CLUSTERS_0_NAME=local
+      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:9092
+
+    networks:
+      - general
+networks:
+  general:
